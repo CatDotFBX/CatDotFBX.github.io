@@ -1,0 +1,73 @@
+{
+  "general": {
+    "productName": "Mimi Cat",
+    "modelName": "VS-MCPGUI",
+    "serialNumber": "############"
+  },
+  "software": {
+    "vsosVersion": "4.6.45",
+    "androidVersion": "17",
+    "googlePlayVersion": "Not Supported"
+  },
+  "apps": {
+    "ClockOS": "./ClockOS/",
+    "MSUBBER": "./MSUBBER/"
+  },
+  "socials": [
+    {
+      "id": 0,
+      "name": "Bluesky",
+      "username": "CatDotFBX",
+      "url": "https://bsky.app/profile/catdotfbx.bsky.social"
+    },
+    {
+      "id": 1,
+      "name": "CharacterHub",
+      "username": "CatDotFBX",
+      "url": "https://characterhub.com/user/CatDotFBX"
+    },
+    {
+      "id": 2,
+      "name": "FurAffinity",
+      "username": "pupdoesthings",
+      "url": "https://www.furaffinity.net/user/pupdoesthings"
+    },
+    {
+      "id": 3,
+      "name": "Twitter",
+      "username": "CatDotFBX",
+      "url": "https://twitter.com/CatDotFBX"
+    },
+    {
+      "id": 4,
+      "name": "YouTube",
+      "username": "CatDotFBX",
+      "url": "https://www.youtube.com/@CatDotFBX"
+    },
+    {
+      "id": 5,
+      "name": "YouTube Extras",
+      "username": "CatDotExtras",
+      "url": "https://www.youtube.com/@CatDotExtras"
+    },
+    {
+      "id": 6,
+      "name": "Ko-Fi",
+      "username": "CatDotFBX",
+      "url": "https://ko-fi.com/CatDotFBX"
+    },
+    {
+      "id": 7,
+      "name": "Discord",
+      "username": null,
+      "url": null,
+      "message": "Link on my YouTube"
+    },
+    {
+      "id": 8,
+      "name": "The Craftwards House",
+      "username": null,
+      "url": "https://thecraftwardshouse.miraheze.org"
+    }
+  ]
+}
