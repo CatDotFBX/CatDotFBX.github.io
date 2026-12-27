@@ -53,6 +53,7 @@
   const sizeNext = $('sizeNext');
   const sizeLabel = $('sizeLabel');
 
+  const backgroundColour = GSGlobal.clockColour('background', '#000000');
   const colourTarget = $('colourTarget');
   const colourSettings = pages.colors?.querySelector?.('.colour-settings') || null;
   const colourModeRGB = $('colourModeRGB');
@@ -639,6 +640,7 @@
   }
 
   function getClockColour(key = getColourTarget()) {
+    if (key === 'background') return backgroundColour.get();
     const parsed = parseCssColor(colours[key]) || DEFAULT_COLOURS[key] || DEFAULT_COLOURS.normal;
     if (key === 'normal') {
       return parseCssColor(resolveThemeClockColor(parsed)) || parsed;
@@ -763,7 +765,8 @@
     }
 
     if (!preserveHsvDraft) colourHsvDraft = null;
-    colours[getColourTarget()] = parsed;
+    if (getColourTarget() === 'background') backgroundColour.set(parsed);
+    else colours.normal = parsed;
     syncColourEditorUI();
     saveSettings();
     render();
@@ -1100,7 +1103,8 @@
 
   resetColours?.addEventListener('click', () => {
     colourHsvDraft = null;
-    colours.normal = DEFAULT_COLOURS.normal;
+    if (getColourTarget() === 'background') backgroundColour.set();
+    else colours.normal = DEFAULT_COLOURS.normal;
     syncColourEditorUI();
     saveSettings();
     render();

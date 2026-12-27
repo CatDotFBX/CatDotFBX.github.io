@@ -340,16 +340,16 @@ function formatTimerTicks(ticks) {
 }
 
 function buildTimeString() {
-  if (settings.direction === "time" && settings.timeTargetAt) {
+  if (settings.running && settings.direction === "time" && settings.timeTargetAt) {
     settings.remainingTicks = Math.max(0, Math.ceil((settings.timeTargetAt - Date.now()) * settings.tps / 1000));
   }
   return formatTimerTicks(settings.remainingTicks);
 }
 
-function separatorsVisible(nowMs = Date.now()) {
+function separatorsVisible() {
   if (!settings.flashSeparators) return true;
-  if (!settings.running) return true;
-  const elapsed = Math.max(0, nowMs - separatorFlashStartedAt);
+  const ticks = settings.remainingTicks;
+  const elapsed = (isCountingDown() ? 86400 * settings.tps - ticks - 1 : ticks) * 1000 / settings.tps;
 
   if (settings.evenFlashing) {
     const cycle = Math.max(0.5, settings.flashEvery) * 1000;
@@ -862,7 +862,6 @@ let lastRenderedStyleKey = "";
 let renderSequence = 0;
 let displayNeedsFullRefresh = true;
 let demoNeedsRefresh = true;
-let separatorFlashStartedAt = Date.now();
 let lastRuntimeSaveMs = 0;
 
 function getClockStyleKey() {
@@ -889,7 +888,6 @@ function markDisplayDirty() {
 }
 
 function resetSeparatorFlashCycle() {
-  separatorFlashStartedAt = Date.now();
   lastRenderedSeparatorsVisible = null;
   markDisplayDirty();
 }
@@ -960,7 +958,7 @@ async function renderClockFast(date) {
   display.classList.add("segmented-active");
 
   const str = buildTimeString(date);
-  const sepVisible = separatorsVisible(Date.now());
+  const sepVisible = separatorsVisible();
   const styleKey = getClockStyleKey();
   const activeColor = getActiveDisplayColor();
   syncDisplayColorVars();

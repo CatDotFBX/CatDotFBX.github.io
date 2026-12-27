@@ -73,6 +73,13 @@
   width:calc(var(--gs-bitmap-width) * var(--gs-bitmap-scale) * 1px);
   height:calc(var(--gs-bitmap-cell) * var(--gs-bitmap-scale) * 1px);
   background-color:currentColor;
+  background-image:var(--gs-bitmap-font-url-current);
+  background-blend-mode:multiply;
+  background-repeat:no-repeat;
+  background-size:calc(128 * var(--gs-bitmap-scale) * 1px) calc(128 * var(--gs-bitmap-scale) * 1px);
+  background-position:
+    calc(var(--gs-bitmap-x) * var(--gs-bitmap-cell) * var(--gs-bitmap-scale) * -1px)
+    calc(var(--gs-bitmap-y) * var(--gs-bitmap-cell) * var(--gs-bitmap-scale) * -1px);
   -webkit-mask-image:var(--gs-bitmap-font-url-current);
   mask-image:var(--gs-bitmap-font-url-current);
   -webkit-mask-repeat:no-repeat;
@@ -345,32 +352,35 @@ body[data-os-platform='android'][data-os-vendor='xiaomi']{--gs-system-font:'GSMi
     return 6;
   }
 
-  function measureBitmapMetrics(img) {
+  function measureBitmapMetrics(img, centres = null) {
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth || 128;
     canvas.height = img.naturalHeight || 128;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(img, 0, 0);
+    // Measure native pixels, then express advances in logical 8-unit cells.
+    const cell = canvas.width / 16;
     const metrics = new Array(256);
 
     for (let index = 0; index < 256; index++) {
-      const sx = (index % 16) * BITMAP_CELL;
-      const sy = Math.floor(index / 16) * BITMAP_CELL;
-      let right = -1;
+      const sx = (index % 16) * cell;
+      const sy = Math.floor(index / 16) * cell;
+      let left = cell, right = -1;
 
       try {
-        const data = ctx.getImageData(sx, sy, BITMAP_CELL, BITMAP_CELL).data;
-        for (let y = 0; y < BITMAP_CELL; y++) {
-          for (let x = 0; x < BITMAP_CELL; x++) {
-            const offset = (y * BITMAP_CELL + x) * 4;
+        const data = ctx.getImageData(sx, sy, cell, cell).data;
+        for (let y = 0; y < cell; y++) {
+          for (let x = 0; x < cell; x++) {
+            const offset = (y * cell + x) * 4;
             const alpha = data[offset + 3];
-            const visible = alpha > 16 && (data[offset] > 16 || data[offset + 1] > 16 || data[offset + 2] > 16);
-            if (visible && x > right) right = x;
+            const visible = alpha > 16;
+            if (visible) { left = Math.min(left, x); right = Math.max(right, x); }
           }
         }
       } catch {}
 
-      metrics[index] = right >= 0 ? Math.min(BITMAP_CELL, right + 2) : fallbackBitmapWidth(index);
+      if (centres && right >= 0) centres[index] = (left + right + 1) * BITMAP_CELL / (2 * cell);
+      metrics[index] = right >= 0 ? Math.min(BITMAP_CELL, (right + 1) * BITMAP_CELL / cell + 1) : fallbackBitmapWidth(index);
     }
 
     return metrics;
@@ -629,6 +639,7 @@ body[data-os-platform='android'][data-os-vendor='xiaomi']{--gs-system-font:'GSMi
     getClockFontStack,
     getBitmapFontUrl,
     getBitmapFontName,
+    measureBitmapMetrics,
     installStoredCustomFont,
     installStoredCustomFonts,
     renderBitmapText,
@@ -651,3 +662,179 @@ body[data-os-platform='android'][data-os-vendor='xiaomi']{--gs-system-font:'GSMi
 })();
 
 if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', () => { try { window.GSGlobal.init('.'); } catch {} }, { once: true }); } else { try { window.GSGlobal.init('.'); } catch {} }
+
+ 
+// Resource packs use a 16 x 16 atlas. Keep the original pixel resolution.
+GSGlobal.readClockAtlas = async function(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const size = img.naturalWidth;
+    if (size !== img.naturalHeight || size < 128 || size % 16 || size > 4096) throw Error();
+    const canvas = document.createElement('canvas');
+    const cell = size / 16;
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+    for (let code = 48; code <= 58; code++) {
+      const pixels = ctx.getImageData((code % 16) * cell, 3 * cell, cell, cell).data;
+      const alpha = pixels.filter((_, i) => i % 4 === 3);
+      if (!alpha.some(a => a) || alpha.every(a => a)) throw Error();
+    }
+    return canvas.toDataURL();
+  } finally { URL.revokeObjectURL(url); }
+};
+
+document.addEventListener('change', async event => {
+  const input = event.target;
+  if (input.id !== 'customFontFile') return;
+  const file = input.files?.[0];
+  if (!file) return;
+  if (/\.(ttf|otf|woff2?)$/i.test(file.name)) return;
+  event.stopImmediatePropagation();
+  input.value = '';
+  try {
+    const data = await GSGlobal.readClockAtlas(file);
+    GSGlobal.setBitmapFontData(data, file.name);
+    const select = document.getElementById('fontSelect');
+    select.value = 'bitmap';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  } catch {
+    alert('Choose a TTF, OTF, WOFF, WOFF2 or a transparent Minecraft default8.png or ascii.png with a 16 by 16 grid.');
+  }
+}, true);
+
+GSGlobal.clockColour = function(name, fallback) {
+  const prop = '--clock-' + name;
+  const key = location.pathname.replace(/index\.html$/, '') + prop;
+  const style = document.documentElement.style;
+  function set(value) {
+    if (value) {
+      localStorage.setItem(key, value);
+      style.setProperty(prop, value);
+    } else {
+      localStorage.removeItem(key);
+      style.removeProperty(prop);
+    }
+    document.dispatchEvent(new Event('clockcolourchange'));
+  }
+  const saved = localStorage.getItem(key);
+  if (saved) style.setProperty(prop, saved);
+  return { get: () => style.getPropertyValue(prop) || fallback, set };
+};
+
+GSGlobal.flashOn = function(ticks, base, down, delay) {
+  // 167 and 333 represent exact sixths and thirds of a second.
+  const steps = delay === 167 ? 6 : delay === 333 ? 3 : 1000 / delay;
+  const phase = down ? Math.max(0, 86400 * base - ticks - 1) : ticks;
+  return Math.floor(phase * steps / base) % 2 === 0;
+};
+
+// Queue short warnings on the audio clock before a browser throttles hidden tabs.
+GSGlobal.timerWarnings = function(state, secondsLeft, fallback, warningStart) {
+  let context, generation = 0;
+  const queued = new Map();
+  const sounds = { sonic: 'time_warning.wav', soniccd: 'time_warning-sonicCD.wav', mario: 'time_warning-mario.wav' };
+  const lastSeconds = () => (state.huValue ?? state.hurryUp) === '__last__';
+  const startSecond = () => lastSeconds() ? Math.floor(warningStart()) : 10;
+  function enabled(n, start) {
+    if (!lastSeconds()) return n >= 1 && n <= 10;
+    return n === 0 || (n > 0 && n <= start && (start - n) % 2 === 0);
+  }
+  function cancel() {
+    generation++;
+    for (const source of queued.values()) source.stop();
+    queued.clear();
+  }
+  async function schedule() {
+    cancel();
+    const token = generation;
+    const file = sounds[state.tenSecondWarningSound];
+    if (!file || !state.running) return;
+    const deadline = performance.now() + secondsLeft() * 1000;
+    try {
+      context ||= new AudioContext();
+      await context.resume();
+      const response = await fetch('../standard/hurryup/' + file);
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (generation !== token || !state.running) return;
+      const gain = context.createGain();
+      gain.gain.value = GSGlobal.getEffectiveAudioVolume('warning');
+      gain.connect(context.destination);
+      const left = (deadline - performance.now()) / 1000;
+      const start = startSecond();
+      for (let n = Math.min(start, Math.ceil(left) - 1); n >= 0; n--) {
+        if (!enabled(n, start)) continue;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(gain);
+        source.start(context.currentTime + left - n);
+        queued.set(n, source);
+      }
+    } catch { /* File URLs and older browsers use the tick fallback. */ }
+  }
+  for (const id of ['tenSecondWarningSound','hurryUpMain','hurryUpSub','hurryUpStyleSelect','hurryUpSelect']) {
+    document.getElementById(id)?.addEventListener('change', () => queueMicrotask(() => {
+      const sound = document.getElementById('tenSecondWarningSound');
+      if ((state.huValue ?? state.hurryUp) === '__last__' && sound.value === 'none' && id !== 'tenSecondWarningSound') {
+        sound.value = 'sonic';
+        sound.dispatchEvent(new Event('change'));
+      } else schedule();
+    }));
+  }
+  return { schedule, cancel, tick() {
+    const n = Math.ceil(secondsLeft());
+    for (const [second, source] of queued) {
+      if (second > n && context?.state !== 'running') source.stop();
+    }
+    if (!enabled(n, startSecond()) || state.tenBeepLastSecond === n || !sounds[state.tenSecondWarningSound]) return;
+    state.tenBeepLastSecond = n;
+    // The timer cancels pending cues on completion. Let the final sound finish.
+    if (n === 0 && context?.state === 'running' && queued.delete(0)) return;
+    if (!queued.has(n) || context?.state !== 'running') {
+      queued.get(n)?.stop();
+      fallback();
+    }
+  }};
+};
+
+// Animation frames stop while hidden. Keep one pending callback and reconcile
+// from elapsed time whenever the browser gives the page execution time.
+GSGlobal.timerLoop = function(tick, state, audio, hurry) {
+  let frame, timeout;
+  function clear() { cancelAnimationFrame(frame); clearTimeout(timeout); }
+  function next() {
+    clear();
+    if (document.hidden) timeout = setTimeout(tick, 100);
+    else frame = requestAnimationFrame(tick);
+  }
+  document.addEventListener('visibilitychange', () => {
+    clear();
+    if (!state.running) return;
+    tick();
+    if (!document.hidden && state.running && !state.musicPaused && !hurry() && audio?.src && audio.paused && interrupted) {
+      audio.play().catch(() => {});
+    }
+  });
+  let interrupted = false;
+  audio?.addEventListener('pause', () => {
+    interrupted = document.hidden && state.running && !state.musicPaused && !hurry();
+  });
+  audio?.addEventListener('playing', () => { interrupted = false; });
+  audio?.addEventListener('play', () => {
+    if (!navigator.mediaSession) return;
+    try {
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (state.running && !state.musicPaused && !hurry()) audio.play().catch(() => {});
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        audio.pause();
+        interrupted = false;
+      });
+    } catch {}
+  });
+  return next;
+};

@@ -50,7 +50,9 @@ body{
   font-family:var(--clock-face-font, inherit);
   color:#fff; background:#000; border:3px solid #58a6ff; border-radius:12px; padding:.2em .45em; outline:none;
 }
-.editing #timerDisplay{ visibility:hidden }
+.editing #timerDisplay, .editing #timerBitmapWrap{ visibility:hidden }
+#timerBitmapWrap{ cursor:text }
+#timerInput{ box-sizing:border-box; max-width:96vw; font-size:min(var(--clock-vw), 10vw) }
 .buttons{ display:flex; gap:8px; margin-top:22px }
 button{ font:inherit }
 
@@ -122,8 +124,8 @@ button{ font:inherit }
 .size-row .size-label{ display:inline-block; min-width:2ch; text-align:center; font-weight:900 }
 
 /* Flashing colors */
-.flash-face        { color:#ff0000 !important; }
-.flash-prefix-text { color:#ff0000 !important; }
+.flash-face        { color:var(--clock-warning,#ff0000) !important; }
+.flash-prefix-text { color:var(--clock-warning,#ff0000) !important; }
 
 .status-btn{ background:#222; border:1px solid #555; border-radius:50%; width:36px; height:36px; display:inline-grid; place-items:center; margin-left:8px }
 .status-btn img{ width:20px; height:20px }
@@ -192,11 +194,11 @@ body{
 }
 
 #timerDisplay.flash-face{
-  color:#ff0000 !important;
+  color:var(--clock-warning,#ff0000) !important;
 }
 
 #prefixText.flash-prefix-text{
-  color:#ff0000 !important;
+  color:var(--clock-warning,#ff0000) !important;
 }
 
 .emergency-flash-overlay{
@@ -605,3 +607,15 @@ body {
   overscroll-behavior: none;
   overscroll-behavior-y: none;
 }
+
+html:root[style*="--clock-background"], html:root[style*="--clock-background"] body:not(.minecraft-sky-background) { background:var(--clock-background) !important; }
+
+.clock-paused :is(.emergency-flash-overlay, .flash-pulse-face, .flash-pulse-prefix) { animation-play-state:paused !important; }
+
+#prefixLabel { min-width:0; width:10em; flex:1 1 8em; max-width:16em; }
+#prefixLabel[hidden], #prefixOptions[hidden] { display:none !important; }
+#prefixOptions { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; }
+#prefixPreview { display:flex; align-items:baseline; justify-content:safe center; flex:1 1 6em; min-width:0; overflow:auto; padding:.3em; border-radius:6px; background:var(--clock-background,#111); color:var(--timer-prefix-color,#ffff00); font:22px var(--clock-face-font); }
+#prefixPreview canvas { max-width:100%; height:auto !important; image-rendering:pixelated; }
+#prefixText, #prefixPreview { white-space:pre; }
+.prefix-small { font-size:75%; }

@@ -162,6 +162,8 @@ function buildTimeString(date) {
 
 function separatorsVisible(nowMs = Date.now()) {
   if (!settings.flashSeparators) return true;
+  const tps = Math.max(1, settings.tps);
+  nowMs = Math.floor(nowMs * tps / 1000) * 1000 / tps;
 
   if (settings.evenFlashing) {
     const cycle = Math.max(0.5, settings.flashEvery) * 1000;
@@ -545,9 +547,9 @@ function restartTimer() {
   if (settings.ticks) {
     intervalId = setInterval(render, Math.max(10, Math.floor(1000 / Math.max(1, settings.tps))));
   } else if (settings.flashSeparators) {
-    intervalId = setInterval(render, 50);
+    intervalId = setInterval(render, 16);
   } else {
-    intervalId = setInterval(render, 1000);
+    intervalId = setInterval(render, 40);
   }
 
   markDisplayDirty();
@@ -848,3 +850,88 @@ enableLiteDrag();
     restartTimer();
   }
 })();
+
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+
+  return { h, s, v };
+}
+
+function hsvToRgb(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = v - c;
+
+  let r1 = 0, g1 = 0, b1 = 0;
+
+  if (h < 60) [r1, g1, b1] = [c, x, 0];
+  else if (h < 120) [r1, g1, b1] = [x, c, 0];
+  else if (h < 180) [r1, g1, b1] = [0, c, x];
+  else if (h < 240) [r1, g1, b1] = [0, x, c];
+  else if (h < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+
+  return {
+    r: Math.round((r1 + m) * 255),
+    g: Math.round((g1 + m) * 255),
+    b: Math.round((b1 + m) * 255)
+  };
+}
+
+
+const liteBg = document.getElementById('liteBg');
+const mode = document.getElementById('liteMode');
+const channels = document.getElementById('liteChannels');
+function applyBackground(rgb) {
+  liteBg.value = rgbToHex(rgb.r,rgb.g,rgb.b);
+  document.body.style.background = liteBg.value;
+  localStorage.setItem('seg_lite_bg', liteBg.value);
+}
+function syncBackground() {
+  const rgb = parseCssColor(liteBg.value) || parseCssColor(localStorage.getItem('seg_lite_bg') || '#000000');
+  applyBackground(rgb);
+  const hsv = rgbToHsv(rgb.r,rgb.g,rgb.b);
+  const useHSV = mode.value === 'HSV';
+  const values = useHSV ? [hsv.h,hsv.s*100,hsv.v*100].map(Math.round) : [rgb.r,rgb.g,rgb.b];
+  channels.replaceChildren();
+  values.forEach((value,i) => {
+    const row = document.createElement('div');
+    row.className = 'seg-field';
+    const max = useHSV ? [360,100,100][i] : 255;
+    const name = mode.value[i];
+    row.textContent = name;
+    for (const type of ['range','number']) {
+      const field = document.createElement('input');
+      Object.assign(field, { type, min:0, max, value });
+      field.setAttribute('aria-label',name);
+      field.style.width = type === 'number' ? '4em' : '50%';
+      field.addEventListener(type === 'range' ? 'input' : 'change', () => {
+        values[i] = clamp(Number(field.value),0,max);
+        for (const item of row.children) item.value = values[i];
+        const [a,b,c] = values;
+        applyBackground(useHSV ? hsvToRgb(a,b/100,c/100) : {r:a,g:b,b:c});
+      });
+      row.append(field);
+    }
+    channels.append(row);
+  });
+}
+liteBg.value = localStorage.getItem('seg_lite_bg') || '#000000';
+liteBg.onchange = mode.onchange = syncBackground;
+syncBackground();

@@ -16,7 +16,7 @@
 }
 
 .red {
-  color: #ff0000;
+  color: var(--clock-warning,#ff0000);
 }
 
 body {
@@ -962,3 +962,5 @@ body {
 #hsvVRange{
   color:inherit;
 }
+
+html:root[style*="--clock-background"], html:root[style*="--clock-background"] body:not(.minecraft-sky-background) { background:var(--clock-background) !important; }

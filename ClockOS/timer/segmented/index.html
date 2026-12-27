@@ -112,7 +112,7 @@
             </div>
 
             <div class="seg-field">
-              <label for="tenSecondWarningSound">10s Warning</label>
+              <label for="tenSecondWarningSound">Last Seconds warning:</label>
               <select id="tenSecondWarningSound">
                 <option value="none">No Sound</option>
                 <option value="sonic">Sonic Advance</option>
@@ -121,8 +121,9 @@
               </select>
             </div>
 
+
             <div class="seg-field">
-              <label for="flashSpeed">Hurry Flash</label>
+              <label for="flashSpeed">Warning flashes</label>
               <select id="flashSpeed">
                 <option value="off">OFF</option>
                 <option value="genesis">Sonic Genesis</option>
@@ -280,6 +281,7 @@
             <div class="colour-mode-row"><button type="button" class="colour-mode-btn active" id="colorModeRGB">RGB</button><button type="button" class="colour-mode-btn" id="colorModeHSV">HSV</button></div>
             <div class="seg-field color-field"><label for="optActiveColor">Face Colour</label><div class="color-input-row"><input type="text" id="optActiveColor"><button class="color-preview-btn" id="activeColorPreview" type="button"></button></div></div>
             <div class="seg-field color-field"><label for="optBackgroundColor">Background</label><div class="color-input-row"><input type="text" id="optBackgroundColor"><button class="color-preview-btn" id="backgroundColorPreview" type="button"></button></div></div>
+<div class="seg-field color-field"><label for="optWarningColor">Warning</label><div class="color-input-row"><input type="text" id="optWarningColor"><button class="color-preview-btn" id="warningPreview" type="button" aria-label="Edit warning colour"></button></div></div>
             <div class="colour-editor active" id="rgbEditor">
               <div class="channel-row"><div class="channel-label">R</div><div class="channel-slider rgb-r"><div class="channel-track"></div><div class="channel-fill"></div><div class="channel-thumb"></div></div><input class="channel-number" id="rgbRInput" type="number" min="0" max="255"></div>
               <div class="channel-row"><div class="channel-label">G</div><div class="channel-slider rgb-g"><div class="channel-track"></div><div class="channel-fill"></div><div class="channel-thumb"></div></div><input class="channel-number" id="rgbGInput" type="number" min="0" max="255"></div>

@@ -246,6 +246,8 @@ function buildTimeString(date) {
 
 function separatorsVisible(nowMs = Date.now()) {
   if (!settings.flashSeparators) return true;
+  const tps = Math.max(1, settings.tps);
+  nowMs = Math.floor(nowMs * tps / 1000) * 1000 / tps;
 
   if (settings.evenFlashing) {
     const cycle = Math.max(0.5, settings.flashEvery) * 1000;
@@ -1313,9 +1315,9 @@ function restartTimer() {
   if (settings.ticks) {
     intervalId = setInterval(render, Math.max(10, Math.floor(1000 / Math.max(1, settings.tps))));
   } else if (settings.flashSeparators) {
-    intervalId = setInterval(render, 50);
+    intervalId = setInterval(render, 16);
   } else {
-    intervalId = setInterval(render, 1000);
+    intervalId = setInterval(render, 40);
   }
 
   markDisplayDirty();

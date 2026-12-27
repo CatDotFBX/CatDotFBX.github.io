@@ -555,13 +555,13 @@
     const bitmap = isBitmapModal();
     if (fontModalTitle) fontModalTitle.textContent = bitmap ? "BITMAP FONT OPTIONS" : (isClock ? "CLOCK FONT OPTIONS" : "UI FONT OPTIONS");
     if (fontModalDesc) fontModalDesc.textContent = bitmap
-      ? "Import a Minecraft default8.png bitmap font. Characters use the 16 by 16 Unicode grid."
+      ? "Import a Minecraft default8.png or ascii.png bitmap font. Characters use the 16 by 16 Unicode grid."
       : (isClock
         ? "Import a TTF or OTF font for clocks that use the global Clock fonts setting."
         : "Import a TTF or OTF font for menus and Global Settings UI.");
-    if (fontImportBtn) fontImportBtn.textContent = bitmap ? "Import default8.png..." : "Import Custom Font...";
+    if (fontImportBtn) fontImportBtn.textContent = bitmap ? "Import bitmap PNG..." : "Import Custom Font...";
     if (fontClearBtn) fontClearBtn.textContent = bitmap ? "Restore Default Bitmap" : "Clear Custom Font";
-    if (fontFileInput) fontFileInput.accept = bitmap ? ".png,image/png" : ".ttf,.otf,.woff,.woff2";
+    if (fontFileInput) fontFileInput.removeAttribute("accept");
     updateFontModalStatus();
     if (fontModal) fontModal.hidden = false;
   }
@@ -1105,8 +1105,19 @@
     if (isBitmapModal()) clearBitmapFont();
     else clearCustomFont(activeFontKind);
   });
-  fontFileInput?.addEventListener("change", () => {
+  fontFileInput?.addEventListener("change", async () => {
     const file = fontFileInput.files && fontFileInput.files[0];
+    if (file && (isBitmapModal() || !/\.(ttf|otf|woff2?)$/i.test(file.name))) {
+      const kind = activeFontKind;
+      try {
+        const data = await GSGlobal.readClockAtlas(file);
+        setBitmapFont(file, data);
+        const select = kind === 'clock' ? clockFontSelect : uiFontSelect;
+        select.value = 'bitmap';
+        select.dispatchEvent(new Event('change'));
+      } catch { alert('Choose a transparent default8.png or ascii.png with a 16 by 16 grid.'); }
+      return;
+    }
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {

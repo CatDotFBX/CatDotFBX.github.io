@@ -1082,6 +1082,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const colourModeRGB = document.getElementById('colourModeRGB');
   const colourModeHSV = document.getElementById('colourModeHSV');
   const colourValue = document.getElementById('colourValue');
+  const colourTarget = document.getElementById('colourTarget');
+  const extraColours = { background: GSGlobal.clockColour('background', '#000000'), warning: GSGlobal.clockColour('warning', '#ff0000') };
+  colourTarget.addEventListener('change', () => { rtcHsvDraft = null; syncColourEditorUI(); });
   const colourPreview = document.getElementById('colourPreview');
   const rgbEditor = document.getElementById('rgbEditor');
   const hsvEditor = document.getElementById('hsvEditor');
@@ -1117,7 +1120,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function setColourMode(mode, persist = true) {
     rtcColourEditorMode = mode === 'hsv' ? 'hsv' : 'rgb';
     if (rtcColourEditorMode === 'hsv' && !rtcHsvDraft) {
-      const rgb = hexToRgb(parseCssColor(resolveThemeClockColor(rtcClockColor)) || parseCssColor(rtcClockColor) || '#ffffff') || { r: 255, g: 255, b: 255 };
+      const rgb = hexToRgb(extraColours[colourTarget.value]?.get() || parseCssColor(resolveThemeClockColor(rtcClockColor)) || parseCssColor(rtcClockColor) || '#ffffff') || { r: 255, g: 255, b: 255 };
       rtcHsvDraft = rgbToHsv(rgb.r, rgb.g, rgb.b);
     }
     colourModeRGB?.classList.toggle('active', rtcColourEditorMode === 'rgb');
@@ -1137,7 +1140,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function syncColourEditorUI() {
-    const hex = parseCssColor(resolveThemeClockColor(rtcClockColor)) || parseCssColor(rtcClockColor) || '#ffffff';
+    const hex = extraColours[colourTarget.value]?.get() || parseCssColor(resolveThemeClockColor(rtcClockColor)) || parseCssColor(rtcClockColor) || '#ffffff';
     const rgb = hexToRgb(hex) || { r: 255, g: 255, b: 255 };
     const hsv = getRtcEditorHsv(rgb);
     if (colourValue) colourValue.value = hex;
@@ -1159,6 +1162,11 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (!preserveHsvDraft) rtcHsvDraft = null;
+    if (extraColours[colourTarget.value]) {
+      extraColours[colourTarget.value].set(parsed);
+      syncColourEditorUI();
+      return;
+    }
     rtcClockColor = parsed;
     localStorage.setItem('rtcClockColor', rtcClockColor);
     syncColourEditorUI();
@@ -1393,9 +1401,9 @@ document.addEventListener("DOMContentLoaded", () => {
       event.gsSoundHandled = true;
       if (inputEl) inputEl.value = rangeEl.value;
       rtcHsvDraft = {
-        h: clamp(parseFloat(hsvHInput?.value ?? hsvHRange?.value) || 0, 0, 360),
-        s: clamp(parseFloat(hsvSInput?.value ?? hsvSRange?.value) || 0, 0, 100),
-        v: clamp(parseFloat(hsvVInput?.value ?? hsvVRange?.value) || 0, 0, 100)
+        h: clampNumber(parseFloat(hsvHInput?.value ?? hsvHRange?.value) || 0, 0, 360),
+        s: clampNumber(parseFloat(hsvSInput?.value ?? hsvSRange?.value) || 0, 0, 100),
+        v: clampNumber(parseFloat(hsvVInput?.value ?? hsvVRange?.value) || 0, 0, 100)
       };
       const rgb = hsvToRgb(rtcHsvDraft.h, rtcHsvDraft.s, rtcHsvDraft.v);
       commitClockColour(rgbToHex(rgb.r, rgb.g, rgb.b), true);
@@ -1404,16 +1412,16 @@ document.addEventListener("DOMContentLoaded", () => {
       event.gsSoundHandled = true;
       if (rangeEl) rangeEl.value = inputEl.value;
       rtcHsvDraft = {
-        h: clamp(parseFloat(hsvHInput?.value ?? hsvHRange?.value) || 0, 0, 360),
-        s: clamp(parseFloat(hsvSInput?.value ?? hsvSRange?.value) || 0, 0, 100),
-        v: clamp(parseFloat(hsvVInput?.value ?? hsvVRange?.value) || 0, 0, 100)
+        h: clampNumber(parseFloat(hsvHInput?.value ?? hsvHRange?.value) || 0, 0, 360),
+        s: clampNumber(parseFloat(hsvSInput?.value ?? hsvSRange?.value) || 0, 0, 100),
+        v: clampNumber(parseFloat(hsvVInput?.value ?? hsvVRange?.value) || 0, 0, 100)
       };
       const rgb = hsvToRgb(rtcHsvDraft.h, rtcHsvDraft.s, rtcHsvDraft.v);
       commitClockColour(rgbToHex(rgb.r, rgb.g, rgb.b), true);
     });
   });
 
-  resetColours?.addEventListener('click', () => { rtcHsvDraft = null; commitClockColour('#ffffff'); });
+  resetColours?.addEventListener('click', () => { rtcHsvDraft = null; if (extraColours[colourTarget.value]) { extraColours[colourTarget.value].set(); syncColourEditorUI(); } else commitClockColour('#ffffff'); });
 
   importCustomFont.addEventListener('click', () => {
     customFontFile.value = '';
@@ -1537,7 +1545,11 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (showTicks) {
       interval = setInterval(updateDisplay, msPerTick);
     } else {
-      interval = setInterval(updateDisplay, 1000);
+      let lastSecond = Math.floor(Date.now() / 1000);
+      interval = setInterval(() => {
+        const second = Math.floor(Date.now() / 1000);
+        if (second !== lastSecond) { lastSecond = second; updateDisplay(); }
+      }, 16);
     }
   }
   setClockInterval();

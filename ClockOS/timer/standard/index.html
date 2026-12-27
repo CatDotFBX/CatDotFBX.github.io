@@ -61,7 +61,7 @@
             <label id="importCustomFont" class="chip" for="customFontFile" role="button" tabindex="0" style="cursor:pointer;">
               Import Custom Font...
             </label>
-            <input id="customFontFile" type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none;" />
+            <input id="customFontFile" type="file" style="display:none;" />
           </div>
 
           <div id="customFontNotice" class="tiny muted" style="display:none;text-align:center;">
@@ -129,6 +129,7 @@
         <button id="backFromColours" class="modal-back-btn">&lt; Back</button>
         <h2 class="lbl" style="text-align:center;margin:0 0 6px;">Colour Customization</h2>
 
+
         <div class="stack colour-stack" data-no-ui-sound data-no-drag>
           <label class="colour-row active" data-timer-colour-row="prefix">
             <span class="lbl">Prefix text colour</span>
@@ -140,6 +141,16 @@
             <span class="lbl">Face colour</span>
             <input id="faceColorInput" type="text" value="#FFFFFF" aria-label="Face colour">
             <button id="faceColorPicker" class="color-preview-btn" type="button" aria-label="Edit face colour"></button>
+          </label>
+<label class="colour-row" data-timer-colour-row="background">
+            <span class="lbl">Background colour</span>
+            <input id="backgroundColorInput" type="text" value="#000000" aria-label="background colour">
+            <button id="backgroundColorPicker" class="color-preview-btn" type="button" aria-label="Edit background colour"></button>
+          </label>
+<label class="colour-row" data-timer-colour-row="warning">
+            <span class="lbl">Warning colour</span>
+            <input id="warningColorInput" type="text" value="#FF0000" aria-label="warning colour">
+            <button id="warningColorPicker" class="color-preview-btn" type="button" aria-label="Edit warning colour"></button>
           </label>
 
           <div class="colour-mode-row" style="margin-top:8px;">
@@ -233,6 +244,17 @@
               <option value="time">Text</option>
               <option value="icon">Icon</option>
             </select>
+            <input id="prefixLabel" type="text" placeholder="TIME" aria-label="Custom text prefix" hidden>
+          </div>
+          <div id="prefixOptions" data-no-bitmap hidden>
+            <label for="prefixCase">Capitalisation</label>
+            <select id="prefixCase">
+              <option value="lower">no caps</option>
+              <option value="original" selected>Default caps</option>
+              <option value="upper">ALL CAPS</option>
+              <option value="small">Small Caps</option>
+            </select>
+            <output id="prefixPreview" aria-label="Prefix preview"></output>
           </div>
 
           <!-- Direction summary -->
@@ -279,19 +301,20 @@
 
           <!-- Ten-second countdown warning -->
           <div class="row center align-center" style="margin-top:6px;">
-            <label class="lbl" for="tenSecondWarningSound">Play</label>
+            <label class="lbl" for="tenSecondWarningSound">Last Seconds warning:</label>
             <select id="tenSecondWarningSound" class="grow">
               <option value="none">No Sound</option>
               <option value="sonic">Sonic Advance</option>
               <option value="soniccd">Sonic CD</option>
               <option value="mario">Super Mario 3D Land</option>
             </select>
-            <label class="lbl" for="tenSecondWarningSound">sound when timer is at 10 seconds left</label>
+            
           </div>
+
           <hr style="border:0;border-top:1px solid #333;margin:10px 0 0;">
 
           <div class="row center align-center" style="margin-top:10px;">
-            <label class="lbl" for="flashMode">Flash on Last Minute</label>
+            <label class="lbl" for="flashMode">Warning flashes</label>
             <select id="flashMode" class="grow">
               <option value="nothing">Nothing</option>
               <option value="prefix">Prefix</option>

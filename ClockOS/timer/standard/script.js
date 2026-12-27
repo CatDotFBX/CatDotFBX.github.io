@@ -133,6 +133,9 @@
     let bitmapImg = null;
     let bitmapReady = false;
     let bitmapWidths = null;
+    const bitmapCentres = [];
+    let digitAdvance = BITMAP_CELL;
+    let separatorAdvance = BITMAP_CELL * 0.45;
 
     function ensureBitmapNodes(){
       let pWrap = document.getElementById('prefixBitmapWrap');
@@ -140,7 +143,7 @@
       let pCanvas = document.getElementById('prefixBitmapCanvas');
       if (!pCanvas) { pCanvas = document.createElement('canvas'); pCanvas.id='prefixBitmapCanvas'; pCanvas.className='bitmap-canvas'; pWrap.appendChild(pCanvas); }
       let tWrap = document.getElementById('timerBitmapWrap');
-      if (!tWrap) { tWrap = document.createElement('div'); tWrap.id='timerBitmapWrap'; tWrap.className='bitmap-holder'; timerDisplay?.parentNode?.insertBefore(tWrap, timerDisplay.nextSibling); }
+      if (!tWrap) { tWrap = document.createElement('div'); tWrap.id='timerBitmapWrap'; tWrap.className='bitmap-holder'; tWrap.addEventListener('click', enterEdit); timerDisplay?.parentNode?.insertBefore(tWrap, timerDisplay.nextSibling); }
       let tCanvas = document.getElementById('timerBitmapCanvas');
       if (!tCanvas) { tCanvas = document.createElement('canvas'); tCanvas.id='timerBitmapCanvas'; tCanvas.className='bitmap-canvas'; tWrap.appendChild(tCanvas); }
       return {pWrap,pCanvas,tWrap,tCanvas};
@@ -158,45 +161,16 @@
       return 6;
     }
 
-    function measureBitmapWidths(img) {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth || 128;
-      canvas.height = img.naturalHeight || 128;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0);
-      const widths = new Array(256);
-
-      for (let index = 0; index < 256; index++) {
-        const sx = (index % 16) * BITMAP_CELL;
-        const sy = Math.floor(index / 16) * BITMAP_CELL;
-        let right = -1;
-
-        try {
-          const data = ctx.getImageData(sx, sy, BITMAP_CELL, BITMAP_CELL).data;
-          for (let y = 0; y < BITMAP_CELL; y++) {
-            for (let x = 0; x < BITMAP_CELL; x++) {
-              const offset = (y * BITMAP_CELL + x) * 4;
-              const visible = data[offset + 3] > 16 && (data[offset] > 16 || data[offset + 1] > 16 || data[offset + 2] > 16);
-              if (visible && x > right) right = x;
-            }
-          }
-        } catch {}
-
-        widths[index] = right >= 0 ? Math.min(BITMAP_CELL, right + 2) : fallbackBitmapWidth(index);
-      }
-
-      return widths;
-    }
-
     function loadBitmapFont(){
       const src = window.GSGlobal?.getBitmapFontUrl?.() || '../../globals/default8.png';
       if (bitmapReady && bitmapImg && bitmapImg.src === src) return Promise.resolve(bitmapImg);
       if (bitmapImg && bitmapImg._loading && bitmapImg._src === src) return bitmapImg._loading;
+      tintedFonts.clear();
       bitmapImg = new Image();
       bitmapImg.decoding='async';
       bitmapImg._src = src;
       const prom = new Promise((resolve,reject)=>{
-        bitmapImg.onload=()=>{ bitmapWidths = measureBitmapWidths(bitmapImg); bitmapReady=true; resolve(bitmapImg); render(); };
+        bitmapImg.onload=()=>{ prefixKey = null; bitmapCentres.length = 0; bitmapWidths = GSGlobal.measureBitmapMetrics(bitmapImg, bitmapCentres); bitmapReady=true; resolve(bitmapImg); render(); };
         bitmapImg.onerror=reject;
       });
       bitmapImg._loading = prom;
@@ -207,38 +181,105 @@
     function getBitmapGlyph(ch){
       const code = ch.codePointAt(0);
       const index = Number.isFinite(code) && code >= 0 && code <= 255 ? code : 63;
+      const slot = ch === ':' || ch === '.' ? separatorAdvance :
+        (index >= 48 && index <= 57 ? digitAdvance : 0);
       return {
-        x: (index % 16) * BITMAP_CELL,
-        y: Math.floor(index / 16) * BITMAP_CELL,
-        width: bitmapWidths?.[index] || fallbackBitmapWidth(index)
+        size: bitmapImg.naturalWidth / 16,
+        x: (index % 16) * (bitmapImg.naturalWidth / 16),
+        y: Math.floor(index / 16) * (bitmapImg.naturalHeight / 16),
+        offset: slot ? slot / 2 - (bitmapCentres[index] ?? BITMAP_CELL / 2) : 0,
+        width: slot || bitmapWidths?.[index] || fallbackBitmapWidth(index)
       };
     }
 
-    function tintBitmapCanvas(canvas, color){
-      if (!canvas || !color) return;
+    // Tint once per colour and font, keeping the pack's shading and transparency.
+    const tintedFonts = new Map();
+    function tintedFont(color){
+      if (!color) return bitmapImg;
+      const cached = tintedFonts.get(color);
+      if (cached?.source === bitmapImg) return cached.canvas;
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmapImg.naturalWidth;
+      canvas.height = bitmapImg.naturalHeight;
       const ctx = canvas.getContext('2d');
-      ctx.save();
-      ctx.globalCompositeOperation = 'source-in';
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.drawImage(bitmapImg, 0, 0);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.drawImage(bitmapImg, 0, 0);
+      if (tintedFonts.size >= 3) tintedFonts.delete(tintedFonts.keys().next().value);
+      tintedFonts.set(color, {source: bitmapImg, canvas});
+      return canvas;
+    }
+
+    let prefixKey, prefixRuns = [];
+    function syncPrefix(){
+      const active = st.style === 'time';
+      const key = JSON.stringify([active,st.prefixLabel,st.prefixCase,st.fontMode,st.prefixColor,bitmapReady]);
+      if (prefixKey === key) return;
+      prefixKey = key;
+      $('prefixLabel').hidden = $('prefixOptions').hidden = !active;
+      if (!active) return;
+      const mode = st.prefixCase;
+      const raw = st.prefixLabel.trim() || (mode === 'small' ? 'Time' : 'TIME');
+      const text = mode === 'lower' ? raw.toLowerCase() : mode === 'upper' ? raw.toUpperCase() : raw;
+      prefixRuns = [];
+      for (const ch of text) {
+        const small = mode === 'small' && ch !== ch.toUpperCase();
+        if (prefixRuns.at(-1)?.small !== small) prefixRuns.push({small,text:''});
+        prefixRuns.at(-1).text += small ? ch.toUpperCase() : ch;
+      }
+      prefixText.replaceChildren();
+      for (const run of prefixRuns) {
+        const span = document.createElement('span');
+        span.textContent = run.text;
+        if (run.small) span.className = 'prefix-small';
+        prefixText.append(span);
+      }
+      const preview = $('prefixPreview');
+      if (st.fontMode === 'bitmap' && bitmapReady) {
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-label',text);
+        preview.replaceChildren(canvas);
+        drawPrefix(canvas,3,st.prefixColor);
+      } else preview.replaceChildren(...Array.from(prefixText.children, el => el.cloneNode(true)));
+    }
+
+    function drawPrefix(canvas, scale, color){
+      const atlas = tintedFont(color);
+      const height = BITMAP_CELL * scale;
+      const glyphs = prefixRuns.flatMap(run => [...run.text].map(ch => {
+        const glyph = getBitmapGlyph(ch);
+        const size = run.small ? height * .75 : height;
+        return {glyph,size,advance:bitmapWidths[ch.codePointAt(0)] * size / BITMAP_CELL || glyph.width * size / BITMAP_CELL};
+      }));
+      canvas.width = Math.ceil(glyphs.reduce((sum,g) => sum + g.advance,0));
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      let x = 0;
+      for (const {glyph:g,size,advance} of glyphs) {
+        ctx.drawImage(atlas,g.x,g.y,g.size,g.size,Math.round(x),Math.round((height-size)*.875),size,size);
+        x += advance;
+      }
     }
 
     function drawBitmapText(canvas, text, scale, color){
       if (!canvas || !bitmapReady || !bitmapImg) return;
+      const atlas = tintedFont(color);
       const glyphs = [...String(text||'')].map(getBitmapGlyph);
       const w = Math.max(1, glyphs.reduce((sum, g) => sum + g.width, 0) * scale);
       const h = Math.max(1, BITMAP_CELL * scale);
-      canvas.width = w; canvas.height = h; canvas.style.width = w+'px'; canvas.style.height = h+'px';
+      canvas.width = Math.ceil(w); canvas.height = h; canvas.style.width = w+'px'; canvas.style.height = h+'px';
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0,0,w,h);
       ctx.imageSmoothingEnabled = false;
       let x = 0;
       for (const g of glyphs){
-        if (g) ctx.drawImage(bitmapImg, g.x, g.y, BITMAP_CELL, BITMAP_CELL, x, 0, BITMAP_CELL*scale, BITMAP_CELL*scale);
+        if (g) ctx.drawImage(atlas, g.x, g.y, g.size, g.size, Math.round(x + g.offset * scale), 0, BITMAP_CELL*scale, BITMAP_CELL*scale);
         x += g.width * scale;
       }
-      tintBitmapCanvas(canvas, color);
     }
 
     function measureBitmapLine(text, scale){
@@ -253,6 +294,7 @@
 
     function drawBitmapLines(canvas, lines, color){
       if (!canvas || !bitmapReady || !bitmapImg) return;
+      const atlas = tintedFont(color);
       const measured = lines
         .filter(line => line && line.text !== '')
         .map(line => measureBitmapLine(line.text, line.scale));
@@ -261,7 +303,7 @@
       const gap = Math.max(0, Math.round(Math.min(...measured.map(line => line.scale)) * 2));
       const w = Math.max(1, ...measured.map(line => line.width));
       const h = Math.max(1, measured.reduce((sum, line) => sum + line.height, 0) + gap * (measured.length - 1));
-      canvas.width = w;
+      canvas.width = Math.ceil(w);
       canvas.height = h;
       canvas.style.width = w + 'px';
       canvas.style.height = h + 'px';
@@ -276,12 +318,12 @@
         for (const g of line.glyphs){
           if (g) {
             ctx.drawImage(
-              bitmapImg,
+              atlas,
               g.x,
               g.y,
-              BITMAP_CELL,
-              BITMAP_CELL,
-              x,
+              g.size,
+              g.size,
+              Math.round(x + g.offset * line.scale),
               y,
               BITMAP_CELL * line.scale,
               BITMAP_CELL * line.scale
@@ -291,7 +333,6 @@
         }
         y += line.height + gap;
       }
-      tintBitmapCanvas(canvas, color);
     }
 
     function renderBitmapMode(){
@@ -301,7 +342,7 @@
       const prefixScale = Math.max(1, Math.round((parseFloat(getComputedStyle(prefixText).fontSize) || fs) / BITMAP_CELL));
       const flashTime = st.flashPhase && (st.flashMode === 'time' || st.flashMode === 'all');
       const flashPrefix = st.flashPhase && (st.flashMode === 'prefix' || st.flashMode === 'all');
-      const flashColor = '#ff0000';
+      const flashColor = document.documentElement.style.getPropertyValue('--clock-warning') || '#ff0000';
       const prefixColor = flashPrefix ? flashColor : st.prefixColor;
       const faceColor = flashTime ? flashColor : resolveThemeClockColor(st.faceColor);
       const lineEls = [...timerDisplay.querySelectorAll('.clock-line')];
@@ -315,7 +356,10 @@
         const face = formatFromTicks(st.remainingTicks);
         drawBitmapText(nodes.tCanvas, face, scale, faceColor);
       }
-      if (st.style==='time') drawBitmapText(nodes.pCanvas, 'TIME', prefixScale, prefixColor);
+      if (st.style==='time') {
+        syncPrefix();
+        drawPrefix(nodes.pCanvas, prefixScale, prefixColor);
+      }
       clockRow?.classList.add('bitmap-active');
       clockRow?.classList.toggle('bitmap-prefix-active', st.style==='time');
       return true;
@@ -346,7 +390,8 @@
         label: 'None',
         sub: [
           { value: '', label: 'No Hurry', desc: 'No hurry up sound will play.' },
-          { value: '__speedup__', label: 'Speed Up', desc: 'Speeds up the current music when Hurry Up starts.' }
+          { value: "__last__", label: "Last Seconds", desc: "Play the selected warning every two seconds from the warning start, then once at zero." },
+        { value: '__speedup__', label: 'Speed Up', desc: 'Speeds up the current music when Hurry Up starts.' }
         ]
       },
       mario: {
@@ -387,12 +432,12 @@
       ggd: {
         label: 'Murder Mystery',
         sub: [
-          { value: './hurryup/Murder Mystery/alarm_sabotage.wav#amongus', label: 'Among Us', desc: 'Plays the sabotage alarm every other second.' },
-          { value: './hurryup/Murder Mystery/alarm_airship.wav#airship', label: 'Among Us: The Airship', desc: 'Plays the Airship alarm every other second.' },
-          { value: './hurryup/Murder Mystery/alarm_sabotage.wav#amongus3d', label: 'Among Us 3D', desc: 'Plays the sabotage alarm every 1.5 seconds.' },
-          { value: './hurryup/Murder Mystery/hurryup-ggdsabo_ship', label: 'Goose Goose Duck Ship', desc: 'Overlays on top of the current music.' },
-          { value: './hurryup/Murder Mystery/hurryup-ggdsabo_victorian', label: 'Goose Goose Duck Victorian', desc: 'Plays at Hurry Up start.' },
-          { value: './hurryup/Murder Mystery/hurryup-ggdsabo_retro', label: 'Goose Goose Duck Retro', desc: 'Plays at Hurry Up start.' }
+          { value: './hurryup/murder mystery/alarm_sabotage.wav#amongus', label: 'Among Us', desc: 'Plays the sabotage alarm every other second.' },
+          { value: './hurryup/murder mystery/alarm_airship.wav#airship', label: 'Among Us: The Airship', desc: 'Plays the Airship alarm every other second.' },
+          { value: './hurryup/murder mystery/alarm_sabotage.wav#amongus3d', label: 'Among Us 3D', desc: 'Plays the sabotage alarm every 1.5 seconds.' },
+          { value: './hurryup/murder mystery/hurryup-ggdsabo_ship', label: 'Goose Goose Duck Ship', desc: 'Overlays on top of the current music.' },
+          { value: './hurryup/murder mystery/hurryup-ggdsabo_victorian', label: 'Goose Goose Duck Victorian', desc: 'Plays at Hurry Up start.' },
+          { value: './hurryup/murder mystery/hurryup-ggdsabo_retro', label: 'Goose Goose Duck Retro', desc: 'Plays at Hurry Up start.' }
         ]
       },
       splatoon: {
@@ -521,7 +566,7 @@
       showS:true,
       showT:true,
 
-      style:'default',
+      style:'default', prefixLabel:'', prefixCase:'original',
       size:3,
       prefixColor:DEFAULT_PREFIX_COLOR,
       faceColor:DEFAULT_FACE_COLOR,
@@ -565,6 +610,7 @@
       modalX:0,
       modalY:0
     };
+    const extraColours = { background: GSGlobal.clockColour('background', '#000000'), warning: GSGlobal.clockColour('warning', '#ff0000') };
     let activeTimerColourTarget = 'prefix';
     let timerColourEditorMode = localStorage.getItem('stdtimerColourEditorMode') || 'rgb';
     let timerHsvDraft = null;
@@ -676,6 +722,7 @@
 
     /* ==== RENDER (Size 4/5 spec) ==== */
     function render(){
+      syncPrefix();
       clearBitmapMode();
       if (prefixText) prefixText.style.display = (st.style==='time') ? 'block' : 'none';
       if (prefixIcon) prefixIcon.style.display = (st.style==='icon') ? 'block' : 'none';
@@ -764,6 +811,7 @@
     }
 
     function getActiveTimerColour(){
+      if (extraColours[activeTimerColourTarget]) return extraColours[activeTimerColourTarget].get();
       return activeTimerColourTarget === 'prefix' ? st.prefixColor : resolveThemeClockHex(st.faceColor);
     }
 
@@ -781,6 +829,10 @@
     }
 
     function syncTimerColourEditorUI(){
+      for (const [key, colour] of Object.entries(extraColours)) {
+        $(key+'ColorInput').value = colour.get().toUpperCase();
+        $(key+'ColorPicker').style.background = colour.get();
+      }
       colourRows.forEach(row => row.classList.toggle('active', row.dataset.timerColourRow === activeTimerColourTarget));
       const hex = normalizeColor(getActiveTimerColour(), activeTimerColourTarget === 'prefix' ? DEFAULT_PREFIX_COLOR : DEFAULT_FACE_COLOR);
       const rgb = hexToRgb(hex) || { r:255, g:255, b:255 };
@@ -817,7 +869,8 @@
     function setTimerColour(kind, value){
       const fallback = kind === 'prefix' ? DEFAULT_PREFIX_COLOR : DEFAULT_FACE_COLOR;
       const next = normalizeColor(value, fallback);
-      if (kind === 'prefix') st.prefixColor = next;
+      if (extraColours[kind]) extraColours[kind].set(normalizeColor(value, extraColours[kind].get()));
+      else if (kind === 'prefix') st.prefixColor = next;
       else st.faceColor = next;
       applyColours();
       save();
@@ -930,40 +983,13 @@
       return 0;
     }
 
-    function restartFlashTimer(delay){
-      if (st.flashTimer) clearInterval(st.flashTimer);
-      st.flashTimer = null;
-      st.flashDelay = delay;
-      if (!delay) return;
-      st.flashTimer = setInterval(() => {
-        if (!st.running) return;
-        const nextDelay = flashDelayMs();
-        if (nextDelay !== st.flashDelay){
-          restartFlashTimer(nextDelay);
-          return;
-        }
-        st.flashPhase = !st.flashPhase;
-        applyFlashPhase();
-      }, delay);
-    }
-
     function startFlashIfNeeded(){
-      if (st.flashMode==='nothing' || st.flashSpeed === 'off') {
-        stopFlash();
-        return;
-      }
       const delay = flashDelayMs();
-      if (!delay) {
-        stopFlash();
-        return;
-      }
-      if (st.flashTimer) {
-        if (delay !== st.flashDelay) restartFlashTimer(delay);
-        return;
-      }
-      st.flashPhase = true;
+      if (st.flashMode === 'nothing' || !delay) return stopFlash();
+      const phase = GSGlobal.flashOn(st.remainingTicks, st.tickBase, isCountingDownMode(), delay);
+      if (phase === st.flashPhase) return;
+      st.flashPhase = phase;
       applyFlashPhase();
-      restartFlashTimer(delay);
     }
 
     function syncMinuteState(){
@@ -1111,7 +1137,7 @@ function ensureYT(id){
     function maybeTriggerHurryUp(){
       const trigger = computeFlashTrigger();
       const left = timeLeftTicks();
-      if (!st.huPlayed && st.huValue && left <= trigger){
+      if (left > 0 && !st.huPlayed && st.huValue && st.huValue !== "__last__" && left <= trigger){
         st.huPlayed=true;
         doHurryUp();
       }
@@ -1210,7 +1236,7 @@ function ensureYT(id){
 
       if (isMario){
         a.addEventListener('ended', () => {
-          if (!st.running) return;
+          if (!st.running || st.musicPaused) return;
           if (st.yt && st.ytReady){
             try { applyMusicVolume(); st.yt.setPlaybackRate(1.25); st.yt.seekTo(0,true); st.yt.playVideo(); } catch {}
           } else if (bgAudio && bgAudio.src){
@@ -1230,7 +1256,7 @@ function ensureYT(id){
       if (!file) return;
       try {
         const a = new Audio(`${HURRY_DIR}${file}`);
-        a.volume = 1.0;
+        a.volume = window.GSGlobal.getEffectiveAudioVolume('warning');
         a.preload='auto';
         await a.play();
       } catch {}
@@ -1243,7 +1269,7 @@ function ensureYT(id){
           tickBase:st.tickBase, initial:st.initialTicks, remaining:st.remainingTicks, direction:st.direction,
           timeTargetLabel:st.timeTargetLabel, timeTargetAt:st.timeTargetAt,
           auto:st.auto, showH:st.showH, showM:st.showM, showS:st.showS, showT:st.showT,
-          style:st.style, size:st.size,
+          style:st.style, prefixLabel:st.prefixLabel, prefixCase:st.prefixCase, size:st.size,
           prefixColor:st.prefixColor, faceColor:st.faceColor,
           flashMode:st.flashMode, flashType:st.flashType, flashValue:st.flashValue, flashSpeed:st.flashSpeed,
           emergencyFlashEnabled:st.emergencyFlashEnabled, emergencyFlashStyle:st.emergencyFlashStyle,
@@ -1273,6 +1299,8 @@ function ensureYT(id){
         st.showS = d.showS !== false;
         st.showT = d.showT !== false;
         st.style = d.style || 'default';
+        st.prefixLabel = d.prefixLabel || '';
+        st.prefixCase = d.prefixCase || 'original';
         st.size  = clamp(parseInt(d.size || 3,10),1,5);
         st.prefixColor = normalizeColor(d.prefixColor, DEFAULT_PREFIX_COLOR);
         st.faceColor = normalizeColor(d.faceColor, DEFAULT_FACE_COLOR);
@@ -1474,6 +1502,8 @@ function ensureYT(id){
     }
 
     /* ==== ENGINE ==== */
+    const warnings = GSGlobal.timerWarnings(st, () => timeLeftTicks() / st.tickBase, playTenSecondBeep, () => computeFlashTrigger() / st.tickBase);
+    const nextFrame = GSGlobal.timerLoop(tick, st, bgAudio, () => st.huAudio);
     function start(){
       if (st.running) return;
       if (st.direction === 'time' && !st.timeTargetLabel) {
@@ -1491,6 +1521,8 @@ function ensureYT(id){
 
       st.running=true;
       st.lastMs=performance.now();
+      document.body.classList.remove('clock-paused');
+      warnings.schedule();
       startPauseBtn.textContent='Pause';
       updateDirectionUI();
 
@@ -1505,15 +1537,17 @@ function ensureYT(id){
 
     function pause(){
       if (!st.running) return;
-      st.running=false;
+      st.running=false; warnings.cancel();
+      document.body.classList.add('clock-paused');
       startPauseBtn.textContent='Start';
-      stopFlash(); stopAllBGM(); stopHU();
+      stopAllBGM(); stopHU();
       st.huPlayed=false;
       updateDirectionUI();
     }
 
     function reset(){
       pause();
+    document.body.classList.remove('clock-paused');
       if (st.direction === 'time') {
         const target = st.timeTargetLabel ? clockTargetDate(st.timeTargetLabel) : null;
         if (target) {
@@ -1536,12 +1570,13 @@ function ensureYT(id){
     function endReached(){
       if (!shouldLetHurryUpFinish()) stopHU();
       stopFlash(); stopAllBGM();
-      st.running=false;
+      st.running=false; warnings.cancel();
       startPauseBtn.textContent='Start';
       updateDirectionUI();
       save();
     }
 
+    document.addEventListener('clockcolourchange', render);
     function tick(){
       if (!st.running) return;
       const now=performance.now();
@@ -1558,14 +1593,7 @@ function ensureYT(id){
 
         maybeTriggerHurryUp();
 
-        if (st.tenSecondWarningSound !== 'none'){
-          const left = timeLeftTicks();
-          const secsLeft = Math.ceil(left / st.tickBase);
-          if (secsLeft <= 11 && secsLeft >= 1 && secsLeft !== st.tenBeepLastSecond){
-            st.tenBeepLastSecond = secsLeft;
-            playTenSecondBeep();
-          }
-        }
+        warnings.tick();
 
         const done = isCountingDownMode() ? (st.remainingTicks<=0) : (st.remainingTicks>=st.initialTicks);
         if (done){
@@ -1577,7 +1605,7 @@ function ensureYT(id){
         render(); save();
       }
 
-      requestAnimationFrame(tick);
+      nextFrame();
     }
 
     /* ==== EDIT ==== */
@@ -1765,6 +1793,13 @@ function ensureYT(id){
       const clampEm = (v, min, max) => Math.min(max, Math.max(min, v));
       const glyphWidth = clampEm(Math.max(...glyphs, 0.85) + 0.08, 0.9, 1.45);
       const sepWidth = clampEm(Math.max(...seps, 0.3) + 0.05, 0.35, 0.75);
+      // Canvas glyphs use the same em widths and two inline margins as .monochar.
+      const spacing = (name, fallback) => {
+        const value = parseFloat(styles.getPropertyValue(name));
+        return Number.isFinite(value) ? value : fallback;
+      };
+      digitAdvance = BITMAP_CELL * (glyphWidth + 2 * spacing('--monochar-spacing', 0.015));
+      separatorAdvance = BITMAP_CELL * (sepWidth + 2 * spacing('--monochar-sep-spacing', 0.01));
       document.documentElement.style.setProperty('--monochar-width', `${glyphWidth.toFixed(3)}em`);
       document.documentElement.style.setProperty('--monochar-sep-width', `${sepWidth.toFixed(3)}em`);
     }
@@ -1903,6 +1938,8 @@ function ensureYT(id){
 
     if (tpsSelect) tpsSelect.value=String(st.tickBase);
     if (styleSelect) styleSelect.value=st.style;
+    $('prefixLabel').value = st.prefixLabel;
+    $('prefixCase').value = st.prefixCase;
 
     if (flashModeSel) flashModeSel.value=st.flashMode || 'nothing';
     if (flashTypeSel) flashTypeSel.value=st.flashType || 'time';
@@ -1994,16 +2031,23 @@ function ensureYT(id){
     sizePrev && sizePrev.addEventListener('click', () => sizeDelta(-1));
     sizeNext && sizeNext.addEventListener('click', () => sizeDelta(+1));
 
+    $('prefixLabel').addEventListener('input', e => { st.prefixLabel = e.target.value; save(); render(); });
+    $('prefixCase').addEventListener('change', e => { st.prefixCase = e.target.value; save(); render(); });
     styleSelect && styleSelect.addEventListener('change', () => { st.style=styleSelect.value; save(); render(); });
 
     const selectTimerColourTarget = target => {
-      activeTimerColourTarget = target === 'face' ? 'face' : 'prefix';
+      activeTimerColourTarget = target;
       timerHsvDraft = null;
       syncTimerColourEditorUI();
     };
     colourRows.forEach(row => {
       row.addEventListener('click', () => selectTimerColourTarget(row.dataset.timerColourRow));
     });
+    for (const key of Object.keys(extraColours)) {
+      const field = $(key+'ColorInput');
+      field.onfocus = () => selectTimerColourTarget(key);
+      field.onchange = () => { timerHsvDraft = null; setTimerColour(key, field.value); };
+    }
     prefixColorInput && prefixColorInput.addEventListener('focus', () => selectTimerColourTarget('prefix'));
     faceColorInput && faceColorInput.addEventListener('focus', () => selectTimerColourTarget('face'));
     prefixColorInput && prefixColorInput.addEventListener('change', () => { timerHsvDraft = null; setTimerColour('prefix', prefixColorInput.value); });
@@ -2075,6 +2119,7 @@ function ensureYT(id){
       });
     });
     resetColoursBtn && resetColoursBtn.addEventListener('click', () => {
+      Object.values(extraColours).forEach(colour => colour.set());
       st.prefixColor = DEFAULT_PREFIX_COLOR;
       st.faceColor = DEFAULT_FACE_COLOR;
       applyColours();
@@ -2088,7 +2133,7 @@ function ensureYT(id){
 
     flashModeSel && flashModeSel.addEventListener('change', () => { st.flashMode=flashModeSel.value; stopFlash(); save(); syncMinuteState(); });
     flashTypeSel && flashTypeSel.addEventListener('change', () => { st.flashType=flashTypeSel.value; stopFlash(); save(); syncMinuteState(); });
-    flashValueIn && flashValueIn.addEventListener('input', () => { st.flashValue=isSplatoonFixedLastMinute() ? '' : (flashValueIn.value || ''); stopFlash(); save(); syncMinuteState(); });
+    flashValueIn && flashValueIn.addEventListener('input', () => { st.flashValue=isSplatoonFixedLastMinute() ? '' : (flashValueIn.value || ''); if (st.huValue === '__last__') warnings.schedule(); stopFlash(); save(); syncMinuteState(); });
     flashSpeedSel && flashSpeedSel.addEventListener('change', () => {
       st.flashSpeed = flashSpeedSel.value;
       updateEmergencyFlashControls();

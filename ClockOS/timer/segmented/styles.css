@@ -1,6 +1,6 @@
 @font-face {
   font-family: 'FancyCatPX';
-  src: url('fonts/FancyCatPX.ttf') format('truetype');
+  src: url('../../globals/fonts/FancyCatPX.ttf') format('truetype');
 }
 
 :root {
@@ -137,7 +137,7 @@ body {
 }
 
 #display.hurry-flash {
-  --sep-active: #ff5555;
+  --sep-active: var(--clock-warning, #ff5555);
 }
 
 .emergency-flash-overlay {
@@ -927,3 +927,5 @@ body {
 .custom-digit-status { font-size: 0.95rem; opacity: 0.82; line-height: 1.25; word-break: break-word; }
 .custom-template-link { font-size: 0.9rem; color: #9ecbff; text-decoration: underline; }
 @media (max-width: 700px) { .custom-digit-import-controls { min-width: 0; width: 100%; flex: 1 1 auto; } }
+
+.clock-paused :is(.emergency-flash-overlay, .flash-pulse-face, .flash-pulse-prefix) { animation-play-state:paused !important; }

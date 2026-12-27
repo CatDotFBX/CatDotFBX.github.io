@@ -34,7 +34,7 @@
           <option value="bitmap">Bitmap</option>
         </select>
         <button id="importCustomFont" class="icon-btn">Import Custom Font...</button>
-        <input type="file" id="customFontFile" accept=".ttf,.otf,.woff,.woff2" style="display:none;">
+        <input type="file" id="customFontFile" style="display:none;">
         <span id="customFontName"></span>
         <div id="customFontNotice">Custom font is used for the clock display.</div>
       </div>
@@ -108,8 +108,10 @@
         <button id="backFromColors" class="modal-back-btn" type="button">&lt; Back</button>
         <h2 class="lbl">Colour Customization</h2>
 
+
         <div class="settings-stack colour-settings" data-no-ui-sound data-no-drag>
-          <div class="colour-mode-row">
+          <label class="setting-row">Colour <select id="colourTarget"><option value="normal">Face</option><option value="background">Background</option><option value="warning">Warning</option></select></label>
+<div class="colour-mode-row">
             <button type="button" id="colourModeRGB" class="colour-mode-btn active">RGB</button>
             <button type="button" id="colourModeHSV" class="colour-mode-btn">HSV</button>
           </div>

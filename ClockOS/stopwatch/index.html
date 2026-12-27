@@ -47,7 +47,7 @@
             </select>
 
             <button id="importCustomFont" type="button">Import Custom Font...</button>
-            <input type="file" id="customFontFile" class="hidden" accept=".ttf,.otf,.woff,.woff2"/>
+            <input type="file" id="customFontFile" class="hidden"/>
             <span id="customFontName" class="custom-font-name"></span>
           </div>
           <div id="customFontNotice">If the font doesn't apply right away, try refreshing the page</div>
@@ -126,10 +126,12 @@
         <button id="backFromColors" class="modal-back-btn" type="button">&lt; Back</button>
         <h2 class="lbl">Colour Customization</h2>
 
-        <div class="settings-stack colour-settings" data-no-ui-sound data-no-drag>
-          <input type="hidden" id="colourTarget" value="normal">
 
-          <div class="colour-mode-row">
+        <div class="settings-stack colour-settings" data-no-ui-sound data-no-drag>
+          
+
+          <label class="setting-row">Colour <select id="colourTarget"><option value="normal">Face</option><option value="background">Background</option></select></label>
+<div class="colour-mode-row">
             <button type="button" id="colourModeRGB" class="colour-mode-btn active">RGB</button>
             <button type="button" id="colourModeHSV" class="colour-mode-btn">HSV</button>
           </div>

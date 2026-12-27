@@ -147,7 +147,8 @@ const HURRY_UP_PRESETS = {
     label: "None",
     sub: [
       { value: "", label: "No Hurry", desc: "No hurry up sound will play." },
-      { value: "__speedup__", label: "Speed Up", desc: "Speeds up the current music when Hurry Up starts." }
+      { value: "__last__", label: "Last Seconds", desc: "Play the selected warning every two seconds from the warning start, then once at zero." },
+        { value: "__speedup__", label: "Speed Up", desc: "Speeds up the current music when Hurry Up starts." }
     ]
   },
   mario: {
@@ -188,12 +189,12 @@ const HURRY_UP_PRESETS = {
   ggd: {
     label: "Murder Mystery",
     sub: [
-      { value: "./hurryup/Murder Mystery/alarm_sabotage.wav#amongus", label: "Among Us", desc: "Plays the sabotage alarm every other second." },
-      { value: "./hurryup/Murder Mystery/alarm_airship.wav#airship", label: "Among Us: The Airship", desc: "Plays the Airship alarm every other second." },
-      { value: "./hurryup/Murder Mystery/alarm_sabotage.wav#amongus3d", label: "Among Us 3D", desc: "Plays the sabotage alarm every 1.5 seconds." },
-      { value: "./hurryup/Murder Mystery/hurryup-ggdsabo_ship", label: "Goose Goose Duck Ship", desc: "Overlays on top of the current music." },
-      { value: "./hurryup/Murder Mystery/hurryup-ggdsabo_victorian", label: "Goose Goose Duck Victorian", desc: "Plays at Hurry Up start." },
-      { value: "./hurryup/Murder Mystery/hurryup-ggdsabo_retro", label: "Goose Goose Duck Retro", desc: "Plays at Hurry Up start." }
+      { value: "./hurryup/murder mystery/alarm_sabotage.wav#amongus", label: "Among Us", desc: "Plays the sabotage alarm every other second." },
+      { value: "./hurryup/murder mystery/alarm_airship.wav#airship", label: "Among Us: The Airship", desc: "Plays the Airship alarm every other second." },
+      { value: "./hurryup/murder mystery/alarm_sabotage.wav#amongus3d", label: "Among Us 3D", desc: "Plays the sabotage alarm every 1.5 seconds." },
+      { value: "./hurryup/murder mystery/hurryup-ggdsabo_ship", label: "Goose Goose Duck Ship", desc: "Overlays on top of the current music." },
+      { value: "./hurryup/murder mystery/hurryup-ggdsabo_victorian", label: "Goose Goose Duck Victorian", desc: "Plays at Hurry Up start." },
+      { value: "./hurryup/murder mystery/hurryup-ggdsabo_retro", label: "Goose Goose Duck Retro", desc: "Plays at Hurry Up start." }
     ]
   },
   splatoon: {
@@ -229,6 +230,16 @@ let renderToken = 0;
 let intervalId = null;
 let suppressPresetAutoCustom = false;
 let colorEditorMode = localStorage.getItem("timer_timer_seg_color_editor_mode") || "rgb";
+const warningColour = GSGlobal.clockColour('warning', '#ff5555');
+const warningField = document.getElementById('optWarningColor');
+const warningPreview = document.getElementById('warningPreview');
+warningPreview.onclick = warningField.onfocus = () => setColorEditorTarget('warningColor');
+warningField.onchange = () => {
+  const rgb = parseCssColor(warningField.value);
+  if (!rgb) return syncColorEditorUI();
+  colorEditorTarget = 'warningColor';
+  commitActiveColorFromRgb(rgb.r, rgb.g, rgb.b);
+};
 let colorEditorTarget = "activeColor";
 let colorHsvDraft = null;
 let editPreviewText = null;
@@ -487,16 +498,16 @@ function parseEditDurationToTicks(rawDigits) {
 
 function buildTimeString() {
   if (editPreviewText !== null) return editPreviewText || "0";
-  if (settings.direction === "time" && settings.timeTargetAt) {
+  if (settings.running && settings.direction === "time" && settings.timeTargetAt) {
     settings.remainingTicks = Math.max(0, Math.ceil((settings.timeTargetAt - Date.now()) * settings.tps / 1000));
   }
   return formatTimerTicks(settings.remainingTicks);
 }
 
-function separatorsVisible(nowMs = Date.now()) {
+function separatorsVisible() {
   if (!settings.flashSeparators) return true;
-  if (!settings.running) return true;
-  const elapsed = Math.max(0, nowMs - separatorFlashStartedAt);
+  const ticks = settings.remainingTicks;
+  const elapsed = (isCountingDown() ? 86400 * settings.tps - ticks - 1 : ticks) * 1000 / settings.tps;
 
   if (settings.evenFlashing) {
     const cycle = Math.max(0.5, settings.flashEvery) * 1000;
@@ -983,7 +994,6 @@ let lastRenderedStyleKey = "";
 let renderSequence = 0;
 let displayNeedsFullRefresh = true;
 let demoNeedsRefresh = true;
-let separatorFlashStartedAt = Date.now();
 let lastRuntimeSaveMs = 0;
 
 function getClockStyleKey() {
@@ -1010,7 +1020,6 @@ function markDisplayDirty() {
 }
 
 function resetSeparatorFlashCycle() {
-  separatorFlashStartedAt = Date.now();
   lastRenderedSeparatorsVisible = null;
   markDisplayDirty();
 }
@@ -1024,8 +1033,8 @@ function saveRuntimeState(now = performance.now(), force = false) {
 
 function getRenderedActiveColor() {
   if (editPreviewText !== null) return "#4aa3ff";
-  return settings.running && settings.flashPhase
-    ? HURRY_FLASH_COLOR
+  return settings.flashPhase
+    ? (document.documentElement.style.getPropertyValue('--clock-warning') || HURRY_FLASH_COLOR)
     : (normalizeCssColor(settings.activeColor) || "#ffffff");
 }
 
@@ -1092,7 +1101,7 @@ async function renderClockFast(date) {
   display.classList.add("segmented-active");
 
   const str = buildTimeString(date);
-  const sepVisible = separatorsVisible(Date.now());
+  const sepVisible = separatorsVisible();
   const styleKey = getClockStyleKey();
   const activeColor = getRenderedActiveColor();
 
@@ -1225,13 +1234,14 @@ function setColorEditorMode(mode) {
 }
 
 function setColorEditorTarget(target) {
-  if (target !== "activeColor" && target !== "backgroundColor") return;
+  if (target !== "activeColor" && target !== "backgroundColor" && target !== "warningColor") return;
   colorEditorTarget = target;
   colorHsvDraft = null;
   syncColorEditorUI();
 }
 
 function getColorEditorValue() {
+  if (colorEditorTarget === 'warningColor') return warningColour.get();
   return settings[colorEditorTarget] || settings.activeColor || "#ffffff";
 }
 
@@ -1246,6 +1256,9 @@ function getActiveHsv() {
 }
 
 function syncColorEditorUI() {
+  warningField.value = warningColour.get();
+  warningPreview.style.background = warningField.value;
+  warningPreview.classList.toggle('selected', colorEditorTarget === 'warningColor');
   const rgb = getActiveRgb();
   const hsv = getActiveHsv();
 
@@ -1296,7 +1309,9 @@ function syncColorEditorUI() {
 
 function commitActiveColorFromRgb(r, g, b, preserveHsvDraft = false) {
   if (!preserveHsvDraft) colorHsvDraft = null;
-  settings[colorEditorTarget] = rgbToHex(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255));
+  const hex = rgbToHex(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255));
+  if (colorEditorTarget === 'warningColor') warningColour.set(hex);
+  else settings[colorEditorTarget] = hex;
   maybeSetPresetCustom();
   saveSettings();
   syncCssVars();
@@ -1769,16 +1784,18 @@ function stopBGMAndReset() {
 function setMusicPlaybackRate(rate) {
   const nextRate = Number.isFinite(rate) ? rate : 1;
   if (bgAudio && bgAudio.src) {
-    try { bgAudio.playbackRate = nextRate; } catch {}
+    try { if (bgAudio.playbackRate !== nextRate) bgAudio.playbackRate = nextRate; } catch {}
   }
   if (settings.yt && settings.ytReady) {
     try { settings.yt.setPlaybackRate(nextRate); } catch {}
   }
 }
 
+document.addEventListener('clockcolourchange', () => { displayNeedsFullRefresh = true; syncCssVars(); render(); });
+
 function syncHurryMusicSpeed() {
   const shouldSpeedUp = settings.running
-    && settings.hurryUp === "__speedup__"
+    && (settings.hurryUp === "__speedup__" || (settings.hurryUpPlayed && MARIO_HURRY_IDS.has(settings.hurryUp) && !settings.hurryUpAudio))
     && timeLeftTicks() <= hurryFlashTrigger();
   setMusicPlaybackRate(shouldSpeedUp ? 1.25 : 1);
 }
@@ -2099,33 +2116,19 @@ function syncHurryFlash() {
   syncHurryMusicSpeed();
   const delay = hurryFlashDelay();
   if (!delay) return stopHurryFlash();
-  if (settings.flashTimer && settings.flashDelay === delay) return;
-  if (settings.flashTimer) clearInterval(settings.flashTimer);
-  settings.flashDelay = delay;
-  settings.flashPhase = true;
-  display.classList.add("hurry-flash");
-  applyEmergencyFlashPhase(true);
+  const phase = GSGlobal.flashOn(settings.remainingTicks, settings.tps, isCountingDown(), delay);
+  if (phase === settings.flashPhase) return;
+  settings.flashPhase = phase;
+  display.classList.toggle("hurry-flash", phase);
+  applyEmergencyFlashPhase(phase);
   displayNeedsFullRefresh = true;
   syncCssVars();
   render();
-  settings.flashTimer = setInterval(() => {
-    const nextDelay = hurryFlashDelay();
-    if (nextDelay !== settings.flashDelay) {
-      syncHurryFlash();
-      return;
-    }
-    settings.flashPhase = !settings.flashPhase;
-    display.classList.toggle("hurry-flash", settings.flashPhase);
-    applyEmergencyFlashPhase(settings.flashPhase);
-    displayNeedsFullRefresh = true;
-    syncCssVars();
-    render();
-  }, delay);
 }
 
 function maybeTriggerHurryUp() {
-  if (!settings.running || settings.hurryUpPlayed || !settings.hurryUp) return;
-  if (timeLeftTicks() > hurryFlashTrigger()) return;
+  if (!settings.running || settings.hurryUpPlayed || !settings.hurryUp || settings.hurryUp === "__last__") return;
+  if (timeLeftTicks() <= 0 || timeLeftTicks() > hurryFlashTrigger()) return;
   settings.hurryUpPlayed = true;
   doHurryUp();
 }
@@ -2192,7 +2195,7 @@ async function doHurryUp() {
 
   if (isMario) {
     audio.addEventListener("ended", () => {
-      if (!settings.running) return;
+      if (!settings.running || settings.musicPaused || settings.hurryUp !== basePath) return;
       setMusicPlaybackRate(1.25);
       if (settings.yt && settings.ytReady) {
         try { settings.yt.seekTo(0, true); settings.yt.playVideo(); } catch {}
@@ -2206,7 +2209,7 @@ async function doHurryUp() {
 function playTenSecondWarning() {
   if (settings.tenSecondWarningSound === "none") return;
   const files = {
-    sonic: "../standard/hurryup/time_warning-sonic.wav",
+    sonic: "../standard/hurryup/time_warning.wav",
     soniccd: "../standard/hurryup/time_warning-sonicCD.wav",
     mario: "../standard/hurryup/time_warning-mario.wav"
   };
@@ -2218,6 +2221,8 @@ function playTenSecondWarning() {
   audio.play().catch(() => {});
 }
 
+const warnings = GSGlobal.timerWarnings(settings, () => timeLeftTicks() / settings.tps, playTenSecondWarning, () => hurryFlashTrigger() / settings.tps);
+const nextFrame = GSGlobal.timerLoop(tickTimer, settings, bgAudio, () => settings.hurryUpAudio);
 function startTimer() {
   if (settings.running) return;
   if (settings.direction === "time" && !settings.timeTargetAt) {
@@ -2225,6 +2230,8 @@ function startTimer() {
     return;
   }
   settings.running = true;
+  document.body.classList.remove('clock-paused');
+  warnings.schedule();
   settings.lastMs = performance.now();
   resetSeparatorFlashCycle();
   syncTimerButtons();
@@ -2235,9 +2242,9 @@ function startTimer() {
 }
 
 function pauseTimer() {
-  settings.running = false;
+  settings.running = false; warnings.cancel();
+  document.body.classList.add('clock-paused');
   syncTimerButtons();
-  stopHurryFlash();
   stopHurryAudio({ force: true });
   stopAllBGM();
   saveRuntimeState(performance.now(), true);
@@ -2247,6 +2254,7 @@ function pauseTimer() {
 
 function resetTimer() {
   pauseTimer();
+    document.body.classList.remove('clock-paused');
   if (settings.direction === "time" && settings.timeTargetLabel) {
     const target = parseClockTarget(settings.timeTargetLabel);
     if (target) {
@@ -2280,15 +2288,11 @@ function tickTimer() {
     settings.lastMs += ticks * 1000 / settings.tps;
     syncHurryFlash();
     maybeTriggerHurryUp();
-    const secsLeft = Math.ceil(timeLeftTicks() / settings.tps);
-    if (settings.tenSecondWarningSound !== "none" && secsLeft <= 10 && secsLeft >= 1 && secsLeft !== settings.tenBeepLastSecond) {
-      settings.tenBeepLastSecond = secsLeft;
-      playTenSecondWarning();
-    }
+    warnings.tick();
     render();
     saveRuntimeState(now);
     if ((isCountingDown() && settings.remainingTicks <= 0) || (!isCountingDown() && settings.remainingTicks >= settings.initialTicks)) {
-      settings.running = false;
+      settings.running = false; warnings.cancel();
       syncTimerButtons();
       stopHurryFlash();
       if (!isSplatoonFixedLastMinute()) stopHurryAudio({ force: true });
@@ -2298,7 +2302,7 @@ function tickTimer() {
       return;
     }
   }
-  requestAnimationFrame(tickTimer);
+  nextFrame();
 }
 
 function syncTimerInputToClock() {
@@ -2975,6 +2979,7 @@ emergencyFlashEnabled?.addEventListener("change", () => {
 
 flashValueInput?.addEventListener("change", () => {
   settings.flashValue = flashValueInput.value;
+  if (settings.hurryUp === '__last__') warnings.schedule();
   stopHurryFlash();
   syncHurryFlash();
   saveSettings();
